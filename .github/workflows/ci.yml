@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff>=0.5"
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12", "3.13"]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: screening
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SANCTIONS_PG_DSN: postgresql://postgres:postgres@localhost:5432/screening
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]"
+      # Includes the PostgreSQL tests: pg_trgm parity, candidate parity, same decisions.
+      - run: pytest -q
+
+  quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Benchmark file is reproducible from the committed snapshot
+        run: |
+          python scripts/build_benchmark.py
+          git diff --exit-code data/benchmark
+      - name: Held-out test split meets the bar
+        # Bars sit just under the current result (recall 98.4%, false HIT 0.2%,
+        # review 15.4%): a change that makes screening worse fails the build.
+        run: >
+          sanctions-screen benchmark --split test
+          --min-recall 0.98 --max-false-hit 0.005 --max-review 0.17
+          --json-out benchmark-test.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-test
+          path: benchmark-test.json
