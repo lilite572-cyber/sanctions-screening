@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sanctions-screening"
+version = "0.1.0"
+description = "Explainable name screening against the OFAC SDN list: Cyrillic and Kazakh transliteration, phonetic keys, pg_trgm-compatible retrieval."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Amir Asan" }]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.1"]
+dev = ["pytest>=7", "ruff>=0.5", "psycopg[binary]>=3.1"]
+
+[project.scripts]
+sanctions-screen = "sanctions_screening.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sanctions_screening = ["thresholds.json", "schema.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["postgres: needs a PostgreSQL server with pg_trgm (set SANCTIONS_PG_DSN)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+# "a b c".split() reads better than a 40-line list literal for word lists.
+ignore = ["SIM905"]
